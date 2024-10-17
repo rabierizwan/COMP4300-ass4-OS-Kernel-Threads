@@ -138,7 +138,7 @@ There are a total of 16 test cases -- see the file [tests.md](./tests.md) for th
 
 # Marking guidelines
 
-- In the marking process, we will copy only the files listed in the "Submisison Requirements" section to our internal xv6 repository for testing. If the resulting repository compiles, we will proceed to the next stage. If not, you will get 0 mark, so **make sure that your implementation changes only a subset of the above files**, otherwise you risk your assignment to be considered invalid.
+- In the marking process, we will copy your files to our internal xv6 repository for testing. If the resulting repository compiles, we will proceed to the next stage. If not, you will get 0 mark, so make sure you check that your committed code compiles, otherwise you risk your assignment to be considered invalid.
 
 - Your implementation will be tested against the 16 scenarios as described in [tests.md](./tests.md). Each scenario is worth 6.25% of the total mark for this assignment. The tests will be done semi-automatically, using a variant of the provided test program (`user/a4tests.c`).  
 
