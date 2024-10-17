@@ -86,7 +86,7 @@ The `thread_join()` function will call `join()` and ensure:
 
 - The stack associated with the exiting thread is freed (using `free()`) -- since this was allocated using `malloc()`. 
 
-- On success, `thread_join()` should return 0, and on failure it should return -1. 
+- On success, `thread_join()` should return the PID of waited-for child, and on failure it should return -1. 
 
 
 ### The wait() syscall
