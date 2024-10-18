@@ -117,7 +117,7 @@ This assignment will be tested against the following categories. The provided `a
 
 - Test 12: testing calls to large mallocs within multiple threads -- this will test that memory allocation synchronisation across threads, both at the user level and the kernel level. A correct output will show the final counter value of 200, and the program does not crash (and neither does the kernel).
 
-- Test 13: testing a large number of calls to pairs of thread_create/thread_join, and malloc/free within each thread. This will potentially identify issues such as memory leak (free not implemented correctly) or other edge cases. In terms of thread creation, it is very simple as it only every creates one thread in every iteration, and waits for the thread to complete before proceeding to the next. A correct output should show the final counter value of 1000. 
+- Test 13: testing a large number of calls to pairs of thread_create/thread_join, and malloc/free within each thread. This will potentially identify issues such as memory leak (free not implemented correctly) or other edge cases. In terms of thread creation, it is very simple as it only every creates one thread in every iteration, and waits for the thread to complete before proceeding to the next. A correct output should show the final counter value of 10000. 
 
 - Test 14: testing passing complex arguments back and forth to a thread. This program creates a list of random numbers. The list structure is a simple linked list. It is to demonstrate that we can pass complex data structures to a thread and get its value updated. The threads in this case effectively perform an insertion sort. A correct output should show the random list and its correctly sorted version, e.g.,
 
