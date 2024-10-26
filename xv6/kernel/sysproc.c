@@ -132,6 +132,9 @@ int sys_clone(void)
   arg2 = (void *)n; 
   if(argint(3, &n) < 0) return -1;
   stack = (void *)n; 
+
+  // will Check if input stack is
+  if ((uint)stack % PGSIZE != 0) return -1;
    
   return clone(fcn, arg1, arg2, stack);
 }

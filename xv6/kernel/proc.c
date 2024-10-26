@@ -21,10 +21,14 @@ extern void trapret(void);
 
 static void wakeup1(void *chan);
 
+struct spinlock pid_threadlock;
+struct spinlock wait_threadlock;
+
 void
 pinit(void)
 {
   initlock(&ptable.lock, "ptable");
+  
 }
 
 // Must be called with interrupts disabled
@@ -92,6 +96,11 @@ found:
   p->tmask = 0; // initialise tmask
   release(&ptable.lock);
 
+///////////Initialise Spin Lock///////////////
+  //initlock(&p->thread_lock, "thread_lock"); 
+/////////////////////////
+ 
+
   // Allocate kernel stack.
   if((p->kstack = kalloc()) == 0){
     p->state = UNUSED;
@@ -107,6 +116,7 @@ found:
   // which returns to trapret.
   sp -= 4;
   *(uint*)sp = (uint)trapret;
+
 
   sp -= sizeof *p->context;
   p->context = (struct context*)sp;
@@ -160,7 +170,10 @@ growproc(int n)
 {
   uint sz;
   struct proc *curproc = myproc();
+  //struct spinlock* lock;
 
+  // Critical section
+  acquire(&ptable.lock);
   sz = curproc->sz;
   if(n > 0){
     if((sz = allocuvm(curproc->pgdir, sz, sz + n)) == 0)
@@ -170,6 +183,7 @@ growproc(int n)
       return -1;
   }
   curproc->sz = sz;
+  release(&ptable.lock);  // Release lock after modification is done
   switchuvm(curproc);
   return 0;
 }
@@ -254,15 +268,77 @@ exit(void)
 
   // Parent might be sleeping in wait().
   wakeup1(curproc->parent);
+  /////////////////////////////////////
+//Kill all threads that share the current process's address space (pgdir).
+  // for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+  //   if(p != curproc && p->pgdir == curproc->pgdir && p->parent == curproc) {
+  //     // If it's a thread sharing the address space, kill it and assign it to initproc.
+  //     p->killed = 1;
+  //     p->parent = initproc;
+
+  //     // Mark it as ZOMBIE if it is not already, so it can be reaped by initproc.
+  //     if(p->state == RUNNABLE || p->state == SLEEPING) {
+  //       p->state = ZOMBIE;
+  //       wakeup1(initproc);
+  //     }
+  //   }
+  // }
+
+  // // Pass abandoned children (non-thread processes) to initproc, but only if they don't share the address space.
+  // for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+  //   if(p->parent == curproc && p->pgdir != curproc->pgdir){
+  //     // Reassign only processes (not threads) to initproc.
+  //     p->parent = initproc;
+  //     if(p->state == ZOMBIE)
+  //       wakeup1(initproc);
+  //   }
+  // }
+
+  ///////////////////////////////////
 
   // Pass abandoned children to init.
-  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
-    if(p->parent == curproc){
+  // for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+  //   if(p->parent == curproc){
+  //     p->parent = initproc;
+  //     if(p->state == ZOMBIE)
+  //       wakeup1(initproc);
+  //   }
+
+  //   if (p != initproc && p != curproc &&  p->parent == curproc) { // p->pgdir == curproc->pgdir &&
+  //     //p->pgdir == curproc->pgdir &&
+  //     p->killed = 1;
+  //     p->parent = initproc;
+  //     wakeup1(initproc);
+  //   }
+  // }
+
+//////////////////// 1 for loop idea /////////////
+for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+    // Case 1: Kill threads that share the same address space (pgdir).
+    if(p != curproc && p->pgdir == curproc->pgdir && p->parent == curproc) {
+      // Kill the thread and reassign to initproc.
+      p->killed = 1;
+      p->parent = initproc;
+
+      // Move thread to ZOMBIE state if it's not already.
+      if(p->state == RUNNABLE || p->state == SLEEPING) {
+        // p->state = ZOMBIE;
+        wakeup1(initproc);  // Notify initproc to reap it.
+      }
+    }
+
+    // Case 2: Reassign non-thread child processes to initproc.
+    else if(p->parent == curproc && p->pgdir != curproc->pgdir) {
+      // Reassign child processes that don't share the address space.
       p->parent = initproc;
       if(p->state == ZOMBIE)
-        wakeup1(initproc);
+        wakeup1(initproc);  // Notify initproc to reap it.
     }
   }
+
+
+
+
 
   // Jump into the scheduler, never to return.
   curproc->state = ZOMBIE;
@@ -275,8 +351,8 @@ exit(void)
 int
 wait(void)
 {
-  struct proc *p;
-  int havekids, pid;
+  struct proc *p, *p2;
+  int havekids, pid, references;
   struct proc *curproc = myproc();
   
   acquire(&ptable.lock);
@@ -286,13 +362,29 @@ wait(void)
     for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
       if(p->parent != curproc)
         continue;
-      havekids = 1;
+
+
+      // If it's a thread (shares the same pgdir), skip it.
+      if (p->pgdir == curproc->pgdir)
+        continue;
+
+      // Check if teh terminating process (p) has any threads that share the same pgdir () address space 
+      references = 0;
+      for(p2 = ptable.proc; p2 < &ptable.proc[NPROC]; p2++){
+        if (p2->pgdir == p->pgdir) 
+          references += 1;
+      }
+      /////////////////////////////////////////////////////////
+       havekids = 1;
       if(p->state == ZOMBIE){
         // Found one.
         pid = p->pid;
+        
+        if (references == 1) {
+          freevm(p->pgdir);  // Only free if no other process shares this pgdir.
+        }
         kfree(p->kstack);
         p->kstack = 0;
-        freevm(p->pgdir);
         p->pid = 0;
         p->parent = 0;
         p->name[0] = 0;
@@ -550,15 +642,164 @@ procdump(void)
 }
 
 
-int join(void **stack)
-{
-  // TODO: implement this for Assignment 4
-  return -1; 
+int 
+join(void **stack){
+  struct proc *p, *p1;
+  int havekids, pid;
+  struct proc *curproc = myproc();
+  int refs =0;
+
+  acquire(&ptable.lock);
+  for(;;){
+    // Scan through table looking for exited children.
+    havekids = 0;
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+      // If the thread/process do not have teh same pgdir, continue
+      if(p->parent != curproc || p->pgdir != curproc->pgdir)
+        continue;
+      havekids = 1;
+
+      if(p->state == ZOMBIE){
+        // Found one.
+        pid = p->pid;
+        refs =0;
+        for (p1 = ptable.proc; p1 <&ptable.proc[NPROC]; p1++){
+          if (p1->state != UNUSED && p1->pgdir == p->pgdir) refs++;
+        }
+
+        if (refs == 1)
+        {
+          freevm(p->pgdir);
+        }
+        
+        p->pid = 0;
+        p->parent = 0;
+        p->name[0] = 0;
+        p->killed = 0;
+        p->state = UNUSED;
+        p->pgdir = 0;
+        kfree(p->kstack);
+        p->kstack = 0;
+        *stack = p->thread_stack;  
+        release(&ptable.lock);
+        return pid;
+      }
+
+    } // Inner for loop
+    if (!havekids || curproc->killed) {
+      release(&ptable.lock);
+      return -1;
+    }
+    sleep(curproc, &ptable.lock); //wait for the thread to exit bro
+  } // Outer for loop
 }
 
 int
-clone(void(*fcn)(void *, void *), void *arg1, void *arg2, void *stack)
+clone(void (*fcn)(void *, void *), void *arg1, void *arg2, void *stack)
 {
-  // TODO: implement this for Assignment 4
-  return -1; 
+    int pid;
+    struct proc *np;
+    struct proc *curproc = myproc();
+    void* sp = (void*)((char*)stack + PGSIZE); // Stack starts at the top of the allocated page
+
+    // Allocate a new process
+    if ((np = allocproc()) == 0) {
+        return -1;
+    }
+
+    // Copy process state from parent
+    np->pgdir = curproc->pgdir;  // Share address space
+    np->sz = curproc->sz;        // Share size
+    np->parent = curproc;        // Set parent process
+    *np->tf = *curproc->tf;      // Copy the parent's trapframe
+    np->tickets = curproc->tickets;  // If using the lottery scheduler
+
+    // Set up stack and function call arguments
+    sp -= sizeof(void *);        // Push arg2
+    *(void **)sp = arg2;
+
+    sp -= sizeof(void *);        // Push arg1
+    *(void **)sp = arg1;
+
+    sp -= sizeof(void *);        // Push fake return address
+    *(void **)sp = (void *)0xffffffff;
+
+    // Set up the trapframe to use the new stack
+    np->tf->esp = (uint)sp;      // Point ESP to the new stack
+    np->tf->eip = (uint)fcn;     // Set EIP to the function pointer
+
+    // Copy open files and working directory
+    for (int i = 0; i < NOFILE; i++) {
+        if (curproc->ofile[i]) {
+            np->ofile[i] = filedup(curproc->ofile[i]);
+        }
+    }
+    np->cwd = idup(curproc->cwd);
+
+    // Mark this as a thread by storing the stack address
+    np->thread_stack = stack;
+
+    pid = np->pid;               // Save the PID
+
+    // Copy the process name for debugging purposes
+    safestrcpy(np->name, curproc->name, sizeof(curproc->name));
+
+    // Set process state to RUNNABLE
+    acquire(&ptable.lock);
+    np->state = RUNNABLE;
+    release(&ptable.lock);
+
+    return pid;  // Return the PID of the new thread
 }
+
+
+
+// int 
+// clone(void(*fcn)(void *, void *), void *arg1, void *arg2, void *stack) 
+// {
+//   int pid; 
+//   struct proc *np;
+//   struct proc *curproc = myproc();
+//   //char sp = (char)stack + PGSIZE; // Point the stack at the top for function arguments
+//   void* sp = (void *) ((char*)stack + PGSIZE);
+//   // Allocate process.
+//   if((np = allocproc()) == 0){
+//     return -1;
+//   }
+
+//   // Copy process state from proc for the thread
+//   np->pgdir = curproc->pgdir;      // Share address space
+
+//   np->sz = curproc->sz;           // Share size
+//   np->parent = curproc;            // Set parent process
+//   *np->tf = *curproc->tf;         // Copy trapframe
+//   np->tickets = curproc->tickets;  // Copy the tickets, if using teh lottery scheduler
+//   // Remmeber rabie Stack grows downwards
+//   //sp -= sizeof(void *); // for the return address can be anything dont need to modify the value
+//   for(int i = 0; i < NOFILE; i++) {
+//     if(curproc->ofile[i]) {
+//       np->ofile[i] = filedup(curproc->ofile[i]);
+//     }
+//   }
+//   np->cwd = idup(curproc->cwd);
+
+//   sp -= sizeof(void *); // Push arg2 (last argument)
+//   *(void **)sp = arg2;
+
+//   sp -= sizeof(void *); // Push arg1 (first argument)
+//   *(void **)sp = arg1;
+
+//   sp -= sizeof(void *); // Push fake return address
+//   *(void **)sp = (void *)0xffffffff;
+
+//   np->tf->esp = (uint)sp;
+//   np->tf->eip = (uint) fcn; // Instruction pointer to teh function
+//   np->thread_stack = stack;
+//   pid = np->pid; // assign the pid
+  
+//   safestrcpy(np->name, curproc->name, sizeof(curproc->name));
+//   acquire(&ptable.lock);
+//   np->state = RUNNABLE;
+//   release(&ptable.lock);
+//   return pid;
+// }

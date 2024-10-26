@@ -7,6 +7,8 @@
 // The C programming Language, 2nd ed.  Section 8.7.
 
 typedef long Align;
+lock_t thread_lock; 
+int thread_lock_init = 0;
 
 union header {
   struct {
@@ -21,15 +23,26 @@ typedef union header Header;
 static Header base;
 static Header *freep;
 
+void init_malloc_lock() {
+  if (thread_lock_init == 0) {
+    lock_init(&thread_lock);
+    thread_lock_init = 1;
+  }
+}
+
 void
 free(void *ap)
 {
-  Header *bp, *p;
+  init_malloc_lock();
 
+  Header *bp, *p;
+  lock_acquire(&thread_lock); // Lock Accquired
   bp = (Header*)ap - 1;
   for(p = freep; !(bp > p && bp < p->s.ptr); p = p->s.ptr)
-    if(p >= p->s.ptr && (bp > p || bp < p->s.ptr))
+    if(p >= p->s.ptr && (bp > p || bp < p->s.ptr)) {
+      //lock_release(&thread_lock);
       break;
+    }
   if(bp + bp->s.size == p->s.ptr){
     bp->s.size += p->s.ptr->s.size;
     bp->s.ptr = p->s.ptr->s.ptr;
@@ -41,6 +54,7 @@ free(void *ap)
   } else
     p->s.ptr = bp;
   freep = p;
+  lock_release(&thread_lock); // Lock Release
 }
 
 static Header*
@@ -63,9 +77,11 @@ morecore(uint nu)
 void*
 malloc(uint nbytes)
 {
+  init_malloc_lock();
+
   Header *p, *prevp;
   uint nunits;
-
+  lock_acquire(&thread_lock);
   nunits = (nbytes + sizeof(Header) - 1)/sizeof(Header) + 1;
   if((prevp = freep) == 0){
     base.s.ptr = freep = prevp = &base;
@@ -81,10 +97,18 @@ malloc(uint nbytes)
         p->s.size = nunits;
       }
       freep = prevp;
+      lock_release(&thread_lock);
       return (void*)(p + 1);
     }
-    if(p == freep)
-      if((p = morecore(nunits)) == 0)
+    if(p == freep) {
+      lock_release(&thread_lock);  // Release the lock before morecore()
+      if((p = morecore(nunits)) == 0) {
+        lock_release(&thread_lock);
         return 0;
+      }
+    }
+    // If lock is released, accuire it again for the for loop
+    if (thread_lock.locked == 0) 
+      lock_acquire(&thread_lock);
   }
 }

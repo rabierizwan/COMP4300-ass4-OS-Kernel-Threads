@@ -1,3 +1,4 @@
+#include "spinlock.h"
 // Per-CPU state
 struct cpu {
   uchar apicid;                // Local APIC ID
@@ -52,6 +53,8 @@ struct proc {
   // extensions
   int tmask;                   // trace mask
   int tickets;                 // number of tickets, for lottery scheduler
+  char* thread_stack;
+  //struct spinlock thread_lock;
 };
 
 // Process memory is laid out contiguously, low addresses first:
