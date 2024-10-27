@@ -54,11 +54,12 @@ sys_sbrk(void)
 
   if(argint(0, &n) < 0)
     return -1;
-  addr = myproc()->sz;
+  addr = *myproc()->sz_ptr;
   if(growproc(n) < 0)
     return -1;
   return addr;
 }
+
 
 int
 sys_sleep(void)

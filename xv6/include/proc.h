@@ -38,6 +38,7 @@ enum procstate { UNUSED, EMBRYO, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 // Per-process state
 struct proc {
   uint sz;                     // Size of process memory (bytes)
+  uint* sz_ptr;
   pde_t* pgdir;                // Page table
   char *kstack;                // Bottom of kernel stack for this process
   enum procstate state;        // Process state
@@ -54,7 +55,8 @@ struct proc {
   int tmask;                   // trace mask
   int tickets;                 // number of tickets, for lottery scheduler
   char* thread_stack;
-  //struct spinlock thread_lock;
+  struct spinlock thread_lock;
+  struct spinlock* thread_lock_ptr;
 };
 
 // Process memory is laid out contiguously, low addresses first:

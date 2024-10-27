@@ -68,8 +68,9 @@ mappages(pde_t *pgdir, void *va, uint size, uint pa, int perm)
   for(;;){
     if((pte = walkpgdir(pgdir, a, 1)) == 0)
       return -1;
-    if(*pte & PTE_P)
+    if(*pte & PTE_P){
       panic("remap");
+    }
     *pte = pa | perm | PTE_P;
     if(a == last)
       break;
@@ -223,13 +224,15 @@ allocuvm(pde_t *pgdir, uint oldsz, uint newsz)
 {
   char *mem;
   uint a;
+  //struct proc *curproc = myproc();
 
   if(newsz >= KERNBASE)
     return 0;
   if(newsz < oldsz)
     return oldsz;
-
+  //acquire(&curproc->thread_lock);
   a = PGROUNDUP(oldsz);
+  //release(&curproc->thread_lock);
   for(; a < newsz; a += PGSIZE){
     mem = kalloc();
     if(mem == 0){
@@ -237,7 +240,9 @@ allocuvm(pde_t *pgdir, uint oldsz, uint newsz)
       deallocuvm(pgdir, newsz, oldsz);
       return 0;
     }
+    //acquire(&curproc->thread_lock);
     memset(mem, 0, PGSIZE);
+    //release(&curproc->thread_lock);
     if(mappages(pgdir, (char*)a, PGSIZE, V2P(mem), PTE_W|PTE_U) < 0){
       cprintf("allocuvm out of memory (2)\n");
       deallocuvm(pgdir, newsz, oldsz);
@@ -257,10 +262,10 @@ deallocuvm(pde_t *pgdir, uint oldsz, uint newsz)
 {
   pte_t *pte;
   uint a, pa;
-
+  //struct proc *curproc = myproc();
   if(newsz >= oldsz)
     return oldsz;
-
+  //acquire(&curproc->thread_lock);
   a = PGROUNDUP(newsz);
   for(; a  < oldsz; a += PGSIZE){
     pte = walkpgdir(pgdir, (char*)a, 0);
@@ -268,13 +273,16 @@ deallocuvm(pde_t *pgdir, uint oldsz, uint newsz)
       a = PGADDR(PDX(a) + 1, 0, 0) - PGSIZE;
     else if((*pte & PTE_P) != 0){
       pa = PTE_ADDR(*pte);
-      if(pa == 0)
+      if(pa == 0) {
+        //release(&curproc->thread_lock);
         panic("kfree");
+      }
       char *v = P2V(pa);
       kfree(v);
       *pte = 0;
     }
   }
+  //release(&curproc->thread_lock);
   return newsz;
 }
 
