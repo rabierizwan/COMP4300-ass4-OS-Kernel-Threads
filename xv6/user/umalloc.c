@@ -101,7 +101,8 @@ malloc(uint nbytes)
       return (void*)(p + 1);
     }
     if(p == freep) {
-      lock_release(&thread_lock);  // Release the lock before morecore()
+      // Release the lock before morecore()
+      lock_release(&thread_lock);  
       if((p = morecore(nunits)) == 0) {
         lock_release(&thread_lock);
         return 0;

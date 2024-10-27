@@ -11,8 +11,8 @@ declaration: >-
   own work except for the references listed below
 
 # sign *your* name and uid here
-name: 
-uid: 
+name: Muhammad Rabie Rizwan
+uid: u7229988
 
 # list numbered references below (replace the example with your own references) 
 # do not remove the "---" line!

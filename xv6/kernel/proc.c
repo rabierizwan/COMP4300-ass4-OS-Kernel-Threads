@@ -706,7 +706,7 @@ clone(void (*fcn)(void *, void *), void *arg1, void *arg2, void *stack)
     np->thread_lock = curproc->thread_lock;
     np->thread_lock_ptr = &curproc->thread_lock;
     //////////////////////////////////////////////////
-    pid = np->pid;               // Save the PID
+    pid = np->pid;      
 
     // Copy the process name for debugging purposes
     safestrcpy(np->name, curproc->name, sizeof(curproc->name));
